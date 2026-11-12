@@ -126,7 +126,7 @@ function findWaitingChannel(guild: import("discord.js").Guild): VoiceChannel | u
   return guild.channels.cache.find(
     (ch) =>
       ch.type === ChannelType.GuildVoice &&
-      ch.name.toLowerCase().startsWith(WAITING_VOICE_CHANNEL_NAME.toLowerCase())
+      ch.name.toLowerCase().includes(WAITING_VOICE_CHANNEL_NAME.toLowerCase())
   ) as VoiceChannel | undefined;
 }
 
