@@ -18,7 +18,7 @@ import {
   TICKET_ADD_MEMBER_BUTTON_PREFIX,
   TICKET_ADD_MEMBER_SELECT_PREFIX,
 } from "./commands/ticket.js";
-import { registerAutoRole } from "./events/auto-role.js";
+import { handleAyarlaCommand, registerAutoRole } from "./events/auto-role.js";
 import { registerVoiceWaitingRoom } from "./events/voice-waiting-room.js";
 import { registerGreeting } from "./events/greeting.js";
 import { registerInviteTracker } from "./events/invite-tracker.js";
@@ -122,6 +122,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await handleSilCommand(interaction);
       } else if (interaction.commandName === "çekiliş") {
         await handleCekilisCommand(interaction);
+      } else if (interaction.commandName === "ayarla") {
+        await handleAyarlaCommand(interaction);
       } else if (interaction.commandName === "ekle") {
         await handleEkleCommand(interaction);
       } else if (interaction.commandName === "kaktif") {
