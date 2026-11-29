@@ -1,5 +1,6 @@
 import { REST, Routes, SlashCommandBuilder } from "discord.js";
 import type { Client } from "discord.js";
+import { ayarlaCommand, STAR_WARS_GUILD_NAME } from "./events/auto-role.js";
 import { ekleCommand } from "./commands/ekle.js";
 import { voiceTimeCommand } from "./events/voice-time-tracker.js";
 
@@ -105,6 +106,10 @@ const ALL_COMMANDS = [
   ekleCommand.toJSON(),
 ];
 
+function commandsForGuild(guildName: string | undefined) {
+  return guildName === STAR_WARS_GUILD_NAME ? [...ALL_COMMANDS, ayarlaCommand.toJSON()] : ALL_COMMANDS;
+}
+
 /** Sadece tek bir sunucuya komutları kaydeder (bota yeni sunucu eklendiğinde kullanılır). */
 export async function registerCommandsForGuild(client: Client, guildId: string): Promise<void> {
   const token = process.env.DISCORD_TOKEN!;
@@ -115,7 +120,7 @@ export async function registerCommandsForGuild(client: Client, guildId: string):
     return;
   }
   try {
-    await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body: ALL_COMMANDS });
+    await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body: commandsForGuild(client.guilds.cache.get(guildId)?.name) });
     console.log(`Sunucu ${guildId} için komutlar kaydedildi.`);
   } catch (err) {
     console.error(`Sunucu ${guildId} için komut kaydı başarısız:`, err);
@@ -132,8 +137,6 @@ export async function registerCommands(client: Client): Promise<void> {
     return;
   }
 
-  const commands = ALL_COMMANDS;
-
   const clientId = client.application?.id;
   if (!clientId) {
     console.error("Client ID bulunamadı, komutlar kaydedilemedi.");
@@ -142,7 +145,7 @@ export async function registerCommands(client: Client): Promise<void> {
 
   for (const guild of guilds.values()) {
     try {
-      await rest.put(Routes.applicationGuildCommands(clientId, guild.id), { body: commands });
+      await rest.put(Routes.applicationGuildCommands(clientId, guild.id), { body: commandsForGuild(guild.name) });
       console.log(`"${guild.name}" sunucusuna komutlar kaydedildi.`);
     } catch (err) {
       console.error(`"${guild.name}" sunucusuna komut kaydı başarısız:`, err);
