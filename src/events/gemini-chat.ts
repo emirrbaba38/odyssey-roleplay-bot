@@ -131,6 +131,12 @@ export function registerGeminiChat(client: Client): void {
     if (!message.guild) return;
 
     const content = message.content.trim();
+    if (content.toLowerCase() === "naber") {
+      await message
+        .reply("İyiyim kankamm, sen nasılsın? İyi misin, nasıl gidiyor?")
+        .catch((err) => console.error("[gemini-chat] Selamlaşma yanıtı gönderilemedi:", err));
+      return;
+    }
     if (!content.toLowerCase().startsWith(TRIGGER_PREFIX)) return;
 
     const prompt = content.slice(TRIGGER_PREFIX.length).trim();
