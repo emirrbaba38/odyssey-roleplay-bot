@@ -1,11 +1,10 @@
 import {
   ChannelType, Client, GuildMember, MessageFlags, PermissionFlagsBits, SlashCommandBuilder,
-  type ChatInputCommandInteraction, type Guild,
+  type ChatInputCommandInteraction, type Guild, type GuildBasedChannel,
 } from "discord.js";
 import { NEW_PLAYER_ROLE_NAME, findRoleByName } from "../lib/permissions.js";
 
 export const STAR_WARS_GUILD_NAME = "Odyssey Star Wars";
-const newcomerTextChannels = new Set(["hos geldin", "kayit bilgi", "kayit yardim"]);
 const configuringGuilds = new Set<string>();
 
 function normalizeName(name: string): string {
@@ -22,61 +21,64 @@ export const ayarlaCommand = new SlashCommandBuilder()
   .setDescription("Star Wars kayıt kanallarını ve yeni üye rolünü ayarlar")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
-export async function handleAyarlaCommand(interaction: ChatInputCommandInteraction): Promise<void> {
-  const { guild } = interaction;
-  if (!guild || guild.name !== STAR_WARS_GUILD_NAME ||
-      !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-    await interaction.reply({ content: "Bu komutu Odyssey Star Wars yöneticileri kullanabilir.", flags: MessageFlags.Ephemeral });
-    return;
-  }
-  if (configuringGuilds.has(guild.id)) {
-    await interaction.reply({ content: "Ayarlar zaten uygulanıyor.", flags: MessageFlags.Ephemeral });
-    return;
-  }
+const registrationText = new Set(["hosgeldin", "bilgi", "sohbet", "kayit formu"]);
+const rulesText = new Set(["discord kurallari", "sunucu kurallari", "pazar kurallari"]);
+const expectedChannels = [
+  ...registrationText, "kayit bekleme", "kayit 1", "kayit 2", "kayit 3", "kayit 4", ...rulesText, "duyuru",
+];
 
+function newcomerChannelKey(channel: GuildBasedChannel): string | undefined {
+  const category = normalizeName(channel.parent?.name ?? "");
+  const name = normalizeName(channel.name);
+  if (channel.type === ChannelType.GuildVoice && category === "kayit odalari") {
+    if (name === "kayit bekleme") return name;
+    const match = /^kayit(?:odasi)?([1-4])$/.exec(name.replace(/ /g, ""));
+    return match ? "kayit " + match[1] : undefined;
+  }
+  if (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement) return;
+  if (category === "kayit odalari") {
+    const key = name === "hos geldin" ? "hosgeldin" : name;
+    return registrationText.has(key) ? key : undefined;
+  }
+  if (category === "kurallar" && rulesText.has(name)) return name;
+  if (category === "bilgilendirme" && name === "duyuru") return name;
+}
+
+export async function applyStarWarsNewcomerAccess(guild: Guild): Promise<string> {
+  if (guild.name !== STAR_WARS_GUILD_NAME) return "Bu ayar Odyssey Star Wars sunucusuna özel.";
+  if (configuringGuilds.has(guild.id)) return "NO-WHİTELİST izinleri zaten uygulanıyor.";
   configuringGuilds.add(guild.id);
   try {
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     await guild.roles.fetch();
     const role = findNewcomerRole(guild);
     const bot = guild.members.me ?? await guild.members.fetchMe();
     if (!role || !role.editable || role.permissions.has(PermissionFlagsBits.Administrator) ||
         !bot.permissions.has([PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageRoles])) {
-      await interaction.editReply("NO-WHİTELİST rolü mevcut, Yönetici izni kapalı ve bot rolünün altında olmalı. Botta Rolleri Yönet ve Kanalları Yönet izinleri gerekli.");
-      return;
+      return "NO-WHİTELİST rolü bot rolünün altında olmalı ve Yönetici izni kapalı olmalı. Botta Rolleri Yönet ve Kanalları Yönet izinleri gerekli.";
     }
-
     const channels = await guild.channels.fetch();
-    const registrationCategory = channels.find((channel) => channel?.type === ChannelType.GuildCategory &&
-      normalizeName(channel.name) === "kayitsiz oyuncular");
-    const announcementCategory = channels.find((channel) => channel?.type === ChannelType.GuildCategory &&
-      normalizeName(channel.name) === "duyuru ve kurallar");
-    if (!registrationCategory || !announcementCategory) {
-      await interaction.editReply("Önce /ekle ile Kayıtsız Oyuncular ve Duyuru ve Kurallar kategorilerini kur.");
-      return;
+    const managed = channels.filter((channel) => channel && !channel.isThread() && channel.type !== ChannelType.GuildCategory);
+    const allowed = new Map<string, string>();
+    for (const channel of managed.values()) {
+      if (!channel) continue;
+      const key = newcomerChannelKey(channel);
+      if (!key) continue;
+      if (allowed.has(key)) return "Aynı kayıt kanalı birden fazla eşleşti: " + key;
+      allowed.set(key, channel.id);
     }
-    const welcome = channels.find((channel) => channel?.type === ChannelType.GuildText &&
-      channel.parentId === registrationCategory.id && normalizeName(channel.name) === "hos geldin");
-    if (!welcome || welcome.type !== ChannelType.GuildText) {
-      await interaction.editReply("Kayıtsız Oyuncular altında hoş-geldin kanalı bulunamadı. Önce /ekle çalıştır.");
-      return;
-    }
+    const missing = expectedChannels.filter((key) => !allowed.has(key));
+    if (missing.length) return "NO-WHİTELİST izinleri uygulanmadı. Bulunamayan kanallar: " + missing.join(", ");
 
+    const permittedIds = new Set(allowed.values());
     const failures: string[] = [];
-    let allowedCount = 0;
-    let registrationVoiceCount = 0;
-    const reason = "Star Wars NO-WHİTELİST kanal erişimi: /ayarla";
-    const textAccess = { ViewChannel: true, ReadMessageHistory: true };
-    const voiceAccess = { ViewChannel: true, Connect: true };
-    for (const channel of channels.values()) {
-      if (!channel || channel.isThread() || channel.type === ChannelType.GuildCategory || channel.id === welcome.id) continue;
-      const isVoice = channel.type === ChannelType.GuildVoice || channel.type === ChannelType.GuildStageVoice;
-      const isRegistrationVoice = isVoice && (channel.parentId === registrationCategory.id ||
-        /(^| )kayit( |$)/.test(normalizeName(channel.name)));
-      const isAllowedText = channel.type === ChannelType.GuildText &&
-        ((channel.parentId === registrationCategory.id && newcomerTextChannels.has(normalizeName(channel.name))) ||
-          channel.parentId === announcementCategory.id);
-      const settings = isRegistrationVoice ? voiceAccess : isAllowedText ? textAccess : { ViewChannel: false };
+    const reason = "Odyssey Star Wars NO-WHİTELİST kanal erişimi";
+    const welcomeId = allowed.get("hosgeldin");
+    for (const channel of [...managed.values()].sort((a, b) => Number(a?.id === welcomeId) - Number(b?.id === welcomeId))) {
+      if (!channel || channel.isThread() || channel.type === ChannelType.GuildCategory) continue;
+      if (channel.id === welcomeId && failures.length) continue;
+      const show = permittedIds.has(channel.id);
+      const settings = !show ? { ViewChannel: false } : channel.type === ChannelType.GuildVoice
+        ? { ViewChannel: true, Connect: true } : { ViewChannel: true, ReadMessageHistory: true };
       try {
         const overwrite = channel.permissionOverwrites.cache.get(role.id);
         const unchanged = Object.entries(settings).every(([permission, value]) => {
@@ -84,32 +86,28 @@ export async function handleAyarlaCommand(interaction: ChatInputCommandInteracti
           return (value ? overwrite?.allow : overwrite?.deny)?.has(flag, false);
         });
         if (!unchanged) await channel.permissionOverwrites.edit(role, settings, { reason });
-        if (isRegistrationVoice) registrationVoiceCount++;
-        if (isRegistrationVoice || isAllowedText) allowedCount++;
       } catch (error) {
         failures.push(channel.name);
-        console.error("[/ayarla] Kanal izni uygulanamadı:", channel.id, error);
+        console.error("[oto-rol] Kanal izni uygulanamadı:", channel.id, error);
       }
     }
-    if (failures.length) {
-      await interaction.editReply("Bazı kanallar ayarlanamadı. Botun kanal izinlerini kontrol edip tekrar çalıştır: " + failures.join(", ").slice(0, 1500));
-      return;
-    }
-    if (!registrationVoiceCount) {
-      await guild.channels.create({
-        name: "Kayıt Bekleme", type: ChannelType.GuildVoice, parent: registrationCategory.id, reason,
-        permissionOverwrites: [
-          ...registrationCategory.permissionOverwrites.cache.filter((entry) => entry.id !== role.id).values(),
-          { id: role.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect] },
-        ],
-      });
-      allowedCount++;
-    }
-    await welcome.permissionOverwrites.edit(role, textAccess, { reason });
-    await interaction.editReply("NO-WHİTELİST için " + (allowedCount + 1) + " kanal açık. Yeni üyelere bu rol verilecek.");
+    return failures.length
+      ? "NO-WHİTELİST izinleri tamamlanamadı: " + failures.join(", ").slice(0, 750)
+      : "NO-WHİTELİST rolü yalnızca seçili " + permittedIds.size + " kanalı görebilir. Yeni üyelere bu rol verilecek.";
   } finally {
     configuringGuilds.delete(guild.id);
   }
+}
+
+export async function handleAyarlaCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+  const { guild } = interaction;
+  if (!guild || guild.name !== STAR_WARS_GUILD_NAME ||
+      !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+    await interaction.reply({ content: "Bu komutu Odyssey Star Wars yöneticileri kullanabilir.", flags: MessageFlags.Ephemeral });
+    return;
+  }
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  await interaction.editReply(await applyStarWarsNewcomerAccess(guild));
 }
 
 export function registerAutoRole(client: Client): void {
@@ -128,8 +126,7 @@ export function registerAutoRole(client: Client): void {
       }
       if (isStarWars) {
         const configured = guild.channels.cache.some((channel) => channel.type === ChannelType.GuildText &&
-          normalizeName(channel.name) === "hos geldin" &&
-          channel.parent && normalizeName(channel.parent.name) === "kayitsiz oyuncular" &&
+          newcomerChannelKey(channel) === "hosgeldin" &&
           channel.permissionOverwrites.cache.get(role.id)?.allow.has(PermissionFlagsBits.ViewChannel, false));
         if (!configured) return;
       }
