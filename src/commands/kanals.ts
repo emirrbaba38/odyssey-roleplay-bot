@@ -1,6 +1,6 @@
 import {
   ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder,
-  type ChatInputCommandInteraction,
+  type ChatInputCommandInteraction, type Role,
 } from "discord.js";
 import { applyStarWarsNewcomerAccess, STAR_WARS_GUILD_NAME } from "../events/auto-role.js";
 import { findStarWarsWelcomeChannel } from "../events/invite-tracker.js";
@@ -16,6 +16,171 @@ const applicationEmojis = new Map(Object.entries({
   "mustafar-başvuru": "🌋"
 }));
 
+const legacyRoleNames = new Set([
+  "Onaylı Oluşum Hikayesi",
+  "Onaylı Öğrenci Hikayesi",
+  "Hogsmeade Mülakatına Girecek",
+  "Yetkili Mülakatına Girecek",
+  "Profesör Mülakatına Girecek",
+  "Spor Kulübü Mülakatına Girecek",
+  "Bakanlık Mülakatına Girecek",
+  "Seherbaz Mülakatına Girecek",
+  "Rol Mülakatına Giricek",
+  "Rol Mülakatına Girecek",
+  "Karanlık Mülakatına Giricek",
+  "Karanlık Mülakatına Girecek",
+  "Kulüp Mülakatına Girecek",
+  "Diğer Mülakatlar",
+  "Hogwarts Muhafızları",
+  "Ravenclaw Sınıf Başkanı",
+  "Ravenclaw",
+  "Hufflepuff Sınıf Başkanı",
+  "Hufflepuff",
+  "Cadı",
+  "Beta User",
+  "Büyücü",
+  "Evsiz Büyücü",
+  "Aydınlık Lord",
+  "Zümrüdüanka Yoldaşlığı Sorumlusu",
+  "Zümrüdüanka Yoldaşlığı",
+  "Stajyer Bakanlık Çalışanı",
+  "Sihir Bakanlığı",
+  "Merlin Nişanı",
+  "Hogsmeade Sorumlusu",
+  "Dükkan Sahibi",
+  "Dükkân Sahibi",
+  "Ev Sahibi",
+  "Kulüp Sorumlusu",
+  "Hane Sorumlusu",
+  "Gryffindor Sınıf Başkanı",
+  "Gryffindor",
+  "Slytherin Sınıf Başkanı",
+  "Slytherin",
+  "Rol Üstadı",
+  "Rol Ustası",
+  "Kıdemli Rol Sahibi",
+  "Rol Sahibi",
+  "Stajyer Rol Sahibi",
+  "Bakanlık Üst Yöneticisi",
+  "Bakanlık Yöneticisi",
+  "Bakanlık Sorumlusu",
+  "Haftanın Bakanlık Üyesi",
+  "Daire Başkanı",
+  "Usta Bakanlık Çalışanı",
+  "Kıdemli Bakanlık Çalışanı",
+  "Tecrübeli Bakanlık Çalışanı",
+  "Bakanlık Çalışanı",
+  "Usta Ölüm Yiyen",
+  "Kıdemli Ölüm Yiyen",
+  "Ölüm Yiyen",
+  "Ölüm Yiyen Kulu",
+  "Kurt Adam",
+  "Snatcher",
+  "Karanlık Profesörü",
+  "Karanlık Taraf",
+  "Rol Üst Yöneticisi",
+  "Rol Yöneticisi",
+  "Rol Sorumlusu",
+  "Haftanın Rol Sahibi",
+  "Rol Denetmeni",
+  "Rol Uzmanı",
+  "Ordinaryus Profesör",
+  "Uzman Profesör",
+  "Kıdemli Profesör",
+  "Profesör",
+  "Stajyer Profesör",
+  "Profesör Asistanı",
+  "Karanlık Taraf Üst Yöneticisi",
+  "Karanlık Taraf Yöneticisi",
+  "Karanlık Taraf Sorumlusu",
+  "Karanlık Lord",
+  "Haftanın Karanlık Üyesi",
+  "Ölüm Yiyen Generali",
+  "Ölüm Yiyen Lideri",
+  "Ölüm Yiyen Şefi",
+  "Seherbaz Lideri",
+  "Baş Seherbaz",
+  "Seherbaz Şefi",
+  "Usta Seherbaz",
+  "Kıdemli Seherbaz",
+  "Seherbaz",
+  "Stajyer Seherbaz",
+  "Seherbaz Profesörü",
+  "Profesör Üst Yönetici",
+  "Baş Profesör",
+  "Yardımcı Baş Profesör",
+  "Denetmen Profesör",
+  "Haftanın Profesörü",
+  "Genel Profesör",
+  "Trainer Donator",
+  "Donator",
+  "Beginner Donator",
+  "Hard RP+",
+  "Seherbaz Üst Yönetici",
+  "Seherbaz Yöneticisi",
+  "Seherbaz Sorumlusu",
+  "Haftanın Seherbazı",
+  "Seherbaz Generali",
+].map(normalizeRoleName));
+
+const separatorNeighbors = [
+  ["Onaylı Öğrenci Hikayesi","Hogsmeade Mülakatına Girecek"],
+  ["Diğer Mülakatlar","Hogwarts Muhafızları"],
+  ["Hufflepuff","Cadı"],
+  ["Evsiz Büyücü","Aydınlık Lord"],
+  ["Merlin Nişanı","Hogsmeade Sorumlusu"],
+  ["Ev Sahibi","Kulüp Sorumlusu"],
+  ["Hane Sorumlusu","Gryffindor Sınıf Başkanı"],
+  ["Stajyer Rol Sahibi","Bakanlık Üst Yöneticisi"],
+  ["Karanlık Taraf","Rol Üst Yöneticisi"],
+  ["Profesör Asistanı","Karanlık Taraf Üst Yöneticisi"],
+  ["Seherbaz Profesörü","Profesör Üst Yönetici"],
+  ["Bronze VIP","Hard RP+"],
+  ["Hard RP+","Seherbaz Üst Yönetici"],
+] as const;
+
+function normalizeRoleName(name: string): string {
+  return name.normalize("NFKD").replace(/\p{M}/gu, "").replace(/^[^\p{L}\p{N}]+/u, "")
+    .toLowerCase().replace(/ı/g, "i").replace(/\s+/g, " ").trim();
+}
+
+function isSeparator(name: string): boolean {
+  return /^[-_─━–—−\s]{8,}$/u.test(name) && name.trim().length >= 8;
+}
+
+async function removeLegacyRoles(roles: Iterable<Role>, reason: string): Promise<string> {
+  const ordered = [...roles].sort((a, b) => b.comparePositionTo(a));
+  const names = ordered.map((role) => normalizeRoleName(role.name));
+  const selected = ordered.filter((_role, index) => legacyRoleNames.has(names[index]));
+  for (const [before, after] of separatorNeighbors) {
+    const index = names.indexOf(normalizeRoleName(before));
+    if (index >= 0 && names[index + 2] === normalizeRoleName(after) && isSeparator(ordered[index + 1].name)) {
+      selected.push(ordered[index + 1]);
+    }
+  }
+  const phoenix = names.indexOf(normalizeRoleName("Zümrüdüanka Yoldaşlığı"));
+  if (phoenix >= 0 && isSeparator(ordered[phoenix + 1]?.name ?? "") && isSeparator(ordered[phoenix + 2]?.name ?? "")) {
+    selected.push(ordered[phoenix + 1], ordered[phoenix + 2]);
+  }
+
+  const failures: string[] = [];
+  let removed = 0;
+  for (const role of new Set(selected)) {
+    if (!role.editable) {
+      failures.push(role.name);
+      continue;
+    }
+    try {
+      await role.delete(reason);
+      removed++;
+    } catch (error) {
+      failures.push(role.name);
+      console.error("[/kanals] Rol silinemedi:", role.id, error);
+    }
+  }
+  return removed + " eski rol silindi." + (failures.length ? " Silinemeyen roller: " + failures.join(", ").slice(0, 320) : "");
+}
+
 const planets = [
   { name: "Corellia", legacy: "Corellia • Tarafsız Bölge", text: ["💱", "corellia-ticaret"], voice: ["🛬", "Koronet Uzay Limanı"] },
   { name: "Coruscant", legacy: "Coruscant • İmparatorluk Gezegeni", text: ["📡", "imparatorluk-emirleri"], voice: ["🏙️", "İmparatorluk Komuta Odası"] },
@@ -30,7 +195,7 @@ const running = new Set<string>();
 
 export const kanalsCommand = new SlashCommandBuilder()
   .setName("kanals")
-  .setDescription("Gezegenleri kurar ve başvuru kanallarına emoji ekler")
+  .setDescription("Star Wars düzenini kurar ve seçili eski rolleri temizler")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
 export async function handleKanalsCommand(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -139,7 +304,8 @@ export async function handleKanalsCommand(interaction: ChatInputCommandInteracti
       console.error("[/kanals] NO-WHİTELİST izinleri uygulanamadı:", error);
       return "NO-WHİTELİST izinleri uygulanamadı.";
     });
-    await interaction.editReply(summary + extra + "\n" + newcomerAccess + details.slice(0, 700));
+    const roleCleanup = await removeLegacyRoles(roles.values(), "Odyssey Star Wars: /kanals eski rol temizliği");
+    await interaction.editReply(summary + extra + "\n" + newcomerAccess + "\n" + roleCleanup + details.slice(0, 450));
   } finally {
     running.delete(guild.id);
   }
