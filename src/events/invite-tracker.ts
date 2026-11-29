@@ -2,6 +2,8 @@ import { Client, Events, GuildMember, EmbedBuilder, Colors } from "discord.js";
 import { findTextChannelByName } from "../lib/permissions.js";
 
 const KATILIM_LOG_KANAL = "gelen-giden";
+const STAR_WARS_GUILD_NAME = "Odyssey Star Wars";
+const STAR_WARS_KATILIM_KANALI = "👋│hoş-geldin";
 const HOSGELDIN_GIF_URL =
   "https://cdn.discordapp.com/attachments/1348342995321356348/1535948198710087711/gorselde_ki_ates_yansn_boyle.gif";
 
@@ -34,10 +36,11 @@ export function registerInviteTracker(client: Client): void {
         .setFooter({ text: "Katılım Sistemi" })
         .setTimestamp();
 
-      const logKanal = await findTextChannelByName(guild, KATILIM_LOG_KANAL);
+      const kanalAdi = guild.name === STAR_WARS_GUILD_NAME ? STAR_WARS_KATILIM_KANALI : KATILIM_LOG_KANAL;
+      const logKanal = await findTextChannelByName(guild, kanalAdi);
       if (!logKanal) {
         console.warn(
-          `[katilim] "${KATILIM_LOG_KANAL}" adında bir kanal bulunamadı, katılım paneli gönderilemedi.`
+          `[katilim] "${kanalAdi}" adında bir kanal bulunamadı, katılım paneli gönderilemedi.`
         );
         return;
       }
@@ -77,10 +80,11 @@ export function registerInviteTracker(client: Client): void {
         .setFooter({ text: "Katılım Sistemi" })
         .setTimestamp();
 
-      const logKanal = await findTextChannelByName(guild, KATILIM_LOG_KANAL);
+      const kanalAdi = guild.name === STAR_WARS_GUILD_NAME ? STAR_WARS_KATILIM_KANALI : KATILIM_LOG_KANAL;
+      const logKanal = await findTextChannelByName(guild, kanalAdi);
       if (!logKanal) {
         console.warn(
-          `[ayrilma] "${KATILIM_LOG_KANAL}" adında bir kanal bulunamadı, ayrılma paneli gönderilemedi.`
+          `[ayrilma] "${kanalAdi}" adında bir kanal bulunamadı, ayrılma paneli gönderilemedi.`
         );
         return;
       }
