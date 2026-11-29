@@ -221,9 +221,9 @@ async function restrictWhitelistChannels(guild: Guild, roles: Iterable<Role>): P
     const name = accessName(channel.name);
     const category = channel.type === ChannelType.GuildCategory ? name : accessName(channel.parent?.name ?? "");
     const isWelcome = channel.id === welcomeId;
-    const restricted = !isWelcome && (privateWhitelistCategories.has(category) || logRoom.test(category) || logRoom.test(name));
+    const restricted = !isWelcome && (planetNames.has(category) || privateWhitelistCategories.has(category) || logRoom.test(category) || logRoom.test(name));
     const everyone = channel.permissionsFor(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel, false);
-    const isIntendedPlayerRoom = isWelcome || planetNames.has(category) || playerWhitelistCategories.has(category) ||
+    const isIntendedPlayerRoom = isWelcome || playerWhitelistCategories.has(category) ||
       (category === "destek odalari" && (channel.type === ChannelType.GuildCategory || picturedSupportRooms.has(name)));
     const permitted = !restricted && (everyone || isIntendedPlayerRoom);
     if (!restricted && !permitted) continue;
