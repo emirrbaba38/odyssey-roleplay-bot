@@ -32,6 +32,7 @@ import { handleKaktifCommand } from "./commands/kaktif.js";
 import { handleAnalizCommand } from "./commands/analiz.js";
 import { handleHikayeAnalizCommand } from "./commands/hikayeanaliz.js";
 import { handleEkleCommand } from "./commands/ekle.js";
+import { handleKkopyaCommand, initializeStarWarsBackup } from "./commands/kkopya.js";
 import { handleKanalsCommand } from "./commands/kanals.js";
 import { handleSilCommand } from "./commands/sil.js";
 import { registerRolOnayReview } from "./events/rol-onay-review.js";
@@ -64,6 +65,7 @@ const client = new Client({
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`✅ Giriş yapıldı: ${readyClient.user.tag}`);
   await registerCommands(client);
+  void initializeStarWarsBackup(readyClient);
 
   try {
     const bannerPath = join(__dirname, "..", "assets", "banner.gif");
@@ -119,6 +121,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await handleAnalizCommand(interaction);
       } else if (interaction.commandName === "hikayeanaliz") {
         await handleHikayeAnalizCommand(interaction);
+      } else if (interaction.commandName === "kkopya") {
+        await handleKkopyaCommand(interaction);
       } else if (interaction.commandName === "kanals") {
         await handleKanalsCommand(interaction);
       } else if (interaction.commandName === "sil") {
