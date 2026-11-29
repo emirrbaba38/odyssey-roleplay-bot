@@ -181,11 +181,20 @@ async function removeLegacyRoles(roles: Iterable<Role>, reason: string): Promise
   return removed + " eski rol silindi." + (failures.length ? " Silinemeyen roller: " + failures.join(", ").slice(0, 320) : "");
 }
 
-const restrictedWhitelistCategories = new Set([
-  "yetkili", "yetkili odaları", "yetkili kanalları",
-  "yönetim", "yönetim odaları", "yönetim kanalları", "yetkili ve yönetim",
-  "log", "log odaları", "log kanalları", "kayıt odaları", "kayıtsız oyuncular",
-].map(normalizeRoleName));
+function accessName(name: string): string {
+  return normalizeRoleName(name).replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+const privateWhitelistCategories = new Set([
+  "yetkili", "yetkili odaları", "yetkili kanalları", "yönetim", "yönetim odaları", "yönetim kanalları",
+  "yetkili ve yönetim", "kayıt odaları", "kayıtsız oyuncular", "özel odalar",
+].map(accessName));
+const playerWhitelistCategories = new Set([
+  "Odyssey Starwars", "Odyssey Star Wars", "Kurallar", "Bilgilendirme", "Başvuru Odaları", "Başvurular",
+  "Whitelist Oyuncular", "Metin Kanalları", "Sesli Kanallar", "Ses Kanalları", "Karakter Gelişimi ve Hikâye",
+].map(accessName));
+const publicSupportRooms = /^(?:destek|destek sohbet|destek bekleme(?: [1-9])?|destek odasi(?: [1-9])?)$/;
+const logRoom = /(?:^| )(?:logs?|loglari|logu|loglar)(?: |$)/;
 
 async function restrictWhitelistChannels(guild: Guild, roles: Iterable<Role>): Promise<string> {
   const matches = [...roles].filter((role) => normalizeRoleName(role.name) === "whitelist");
@@ -195,27 +204,38 @@ async function restrictWhitelistChannels(guild: Guild, roles: Iterable<Role>): P
     return "WHİTELİST rolünde Yönetici izni açık olduğu için kanallar gizlenemedi.";
   }
   const channels = await guild.channels.fetch();
-  const categories = channels.filter((channel) => channel?.type === ChannelType.GuildCategory &&
-    restrictedWhitelistCategories.has(normalizeRoleName(channel.name)));
-  if (!categories.size) return "WHİTELİST için hedef kategoriler bulunamadı.";
-
-  const restricted = channels.filter((channel) => channel && !channel.isThread() &&
-    channel.parentId !== null && categories.has(channel.parentId));
-  let failures = 0;
-  for (const channel of [...categories.values(), ...restricted.values()]) {
+  const planetNames = new Set(planets.flatMap((planet) => [accessName(planet.name), accessName(planet.legacy)]));
+  const ordered = [...channels.values()].sort((first, second) =>
+    Number(second?.type === ChannelType.GuildCategory) - Number(first?.type === ChannelType.GuildCategory));
+  let visible = 0;
+  let hidden = 0;
+  const failures: string[] = [];
+  for (const channel of ordered) {
     if (!channel || channel.isThread()) continue;
+    const name = accessName(channel.name);
+    const category = channel.type === ChannelType.GuildCategory ? name : accessName(channel.parent?.name ?? "");
+    const restricted = privateWhitelistCategories.has(category) || logRoom.test(category) || logRoom.test(name);
+    const everyone = channel.permissionsFor(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel, false);
+    const isIntendedPlayerRoom = planetNames.has(category) || playerWhitelistCategories.has(category) ||
+      (category === "destek odalari" && (channel.type === ChannelType.GuildCategory || publicSupportRooms.test(name)));
+    const permitted = !restricted && (everyone || isIntendedPlayerRoom);
+    if (!restricted && !permitted) continue;
+
     try {
-      if (!channel.permissionOverwrites.cache.get(role.id)?.deny.has(PermissionFlagsBits.ViewChannel, false)) {
-        await channel.permissionOverwrites.edit(role, { ViewChannel: false }, { reason: "/kanals WHİTELİST kanal görünürlüğü" });
+      const overwrite = channel.permissionOverwrites.cache.get(role.id);
+      const current = permitted ? overwrite?.allow : overwrite?.deny;
+      if (!current?.has(PermissionFlagsBits.ViewChannel, false)) {
+        await channel.permissionOverwrites.edit(role, { ViewChannel: permitted }, { reason: "/kanals WHİTELİST kanal görünürlüğü" });
       }
+      if (permitted) visible++;
+      else hidden++;
     } catch (error) {
-      failures++;
+      failures.push(channel.name);
       console.error("[/kanals] WHİTELİST izni uygulanamadı:", channel.id, error);
     }
   }
-  return failures
-    ? "WHİTELİST izinleri " + failures + " odada uygulanamadı. Bot izinlerini kontrol et."
-    : "WHİTELİST için " + categories.size + " kategori ve " + restricted.size + " oda gizlendi.";
+  const outcome = "WHİTELİST için " + visible + " kategori/oda açık, " + hidden + " kategori/oda gizli.";
+  return failures.length ? outcome + " Uygulanamadı: " + failures.join(", ").slice(0, 300) : outcome;
 }
 
 const planets = [
