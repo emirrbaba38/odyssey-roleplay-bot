@@ -2,7 +2,7 @@ import {
   ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from "discord.js";
-import { STAR_WARS_GUILD_NAME } from "../events/auto-role.js";
+import { applyStarWarsNewcomerAccess, STAR_WARS_GUILD_NAME } from "../events/auto-role.js";
 import { findStarWarsWelcomeChannel } from "../events/invite-tracker.js";
 
 const applicationEmojis = new Map(Object.entries({
@@ -135,7 +135,11 @@ export async function handleKanalsCommand(interaction: ChatInputCommandInteracti
       (welcome ? "GIF’li giriş ve çıkış panelleri: " + welcome : "Kayıt Odaları altında hoşgeldin kanalı bulunamadı.");
     const summary = categoriesCreated + " kategori açıldı, " + categoriesRenamed + " kategori yeniden adlandırıldı ve " + roomsCreated + " oda açıldı.";
     const details = failures.length ? "\nTamamlanamadı: " + failures.join(", ").slice(0, 1400) : "";
-    await interaction.editReply(summary + extra + details);
+    const newcomerAccess = await applyStarWarsNewcomerAccess(guild).catch((error) => {
+      console.error("[/kanals] NO-WHİTELİST izinleri uygulanamadı:", error);
+      return "NO-WHİTELİST izinleri uygulanamadı.";
+    });
+    await interaction.editReply(summary + extra + "\n" + newcomerAccess + details.slice(0, 700));
   } finally {
     running.delete(guild.id);
   }
