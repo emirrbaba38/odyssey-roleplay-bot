@@ -4,23 +4,21 @@ import {
 } from "discord.js";
 import { STAR_WARS_GUILD_NAME } from "../events/auto-role.js";
 
-const categoriesToRemove = new Set([
-  "sihir bakanligi", "sihir bakanligi odalari", "hogsmeade", "hogsmeade odalari",
-  "karanlik taraf", "karanlik taraf odalari", "seherbaz odalari", "profesor odalari",
-  "rol sahibi odalari", "ortak olusum alani", "haftanin olusum sahipleri",
-  "hufflepuff", "ravenclaw", "obliviate", "imperius", "rolsel bilgilendirmeler",
-]);
-const housesToEmpty = new Set(["slytherin", "slytharin", "gryffindor"]);
+const planets = [
+  { name: "Corellia", legacy: "Corellia • Tarafsız Bölge", text: ["💱", "corellia-ticaret"], voice: ["🛬", "Koronet Uzay Limanı"] },
+  { name: "Coruscant", legacy: "Coruscant • İmparatorluk Gezegeni", text: ["📡", "imparatorluk-emirleri"], voice: ["🏙️", "İmparatorluk Komuta Odası"] },
+  { name: "Ilum", legacy: "Ilum • Kaynak Gezegeni", text: ["💎", "ilum-kaynak-seferleri"], voice: ["❄️", "Kristal Mağaraları"] },
+  { name: "Dantooine", legacy: "Dantooine • Direniş Karargâhı", text: ["🎯", "direniş-görevleri"], voice: ["🛖", "Direniş Karargâhı"] },
+  { name: "Mustafar", legacy: "Mustafar • Kaynak Gezegeni", text: ["⛏️", "mustafar-kaynak-seferleri"], voice: ["🌋", "Lav Rafinerisi"] },
+  { name: "Kashyyyk", legacy: "Kashyyyk • Kaynak Gezegeni", text: ["🌿", "kashyyyk-kaynak-seferleri"], voice: ["🌳", "Wookiee Köyü"] },
+] as const;
+const commonText = [["📌", "bilgilendirme"], ["📜", "kurallar"], ["📢", "duyurular"], ["💬", "sohbet"]] as const;
+const commonVoice = [["🎙️", "Sohbet Odası"], ["🛰️", "Toplantı Odası"]] as const;
 const running = new Set<string>();
-
-function normalize(name: string): string {
-  return name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
-    .replace(/ı/g, "i").replace(/[^a-z0-9]+/g, " ").trim();
-}
 
 export const kanalsCommand = new SlashCommandBuilder()
   .setName("kanals")
-  .setDescription("Belirlenen eski Hogwarts kanallarını ve kategorilerini kalıcı olarak siler")
+  .setDescription("Altı Star Wars gezegenini ve emojili metin ve ses odalarını kurar")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
 export async function handleKanalsCommand(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -31,69 +29,81 @@ export async function handleKanalsCommand(interaction: ChatInputCommandInteracti
     return;
   }
   if (running.has(guild.id)) {
-    await interaction.reply({ content: "Kanal temizliği zaten devam ediyor.", flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: "Gezegen odaları zaten kuruluyor.", flags: MessageFlags.Ephemeral });
     return;
   }
 
   running.add(guild.id);
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const bot = guild.members.me ?? await guild.members.fetchMe();
+    if (!bot.permissions.has(PermissionFlagsBits.ManageChannels)) {
+      await interaction.editReply("Bot rolüne Kanalları Yönet izni gerekli.");
+      return;
+    }
     const channels = await guild.channels.fetch();
-    const categories = channels.filter((channel) => channel?.type === ChannelType.GuildCategory &&
-      categoriesToRemove.has(normalize(channel.name)));
-    const houseCategories = channels.filter((channel) => channel?.type === ChannelType.GuildCategory &&
-      housesToEmpty.has(normalize(channel.name)));
-    const rooms = channels.filter((channel) => {
-      if (!channel || channel.type === ChannelType.GuildCategory) return false;
-      if (channel.parentId && (categories.has(channel.parentId) || houseCategories.has(channel.parentId))) return true;
-      const name = normalize(channel.name);
-      if (channel.type === ChannelType.GuildVoice && name === "hogsmeade") return true;
-      return channel.parentId !== null &&
-        normalize(channels.get(channel.parentId)?.name ?? "") === "istek oneri" &&
-        (name === "whitelist buyu istek" || name === "whitelist buyu istegi");
-    });
-    if (interaction.channelId && rooms.has(interaction.channelId)) {
-      await interaction.editReply("Komutu silinecek odalardan birinde çalıştırdın. Başka bir kanalda /kanals yaz.");
-      return;
-    }
-    const blocked = [...rooms.values(), ...categories.values()].filter((channel) => channel && !channel.deletable);
-    if (blocked.length) {
-      const names = blocked.map((channel) => channel?.name).join(", ").slice(0, 1500);
-      await interaction.editReply("Bot bu kanalları silemiyor. Kanalları Yönet iznini kontrol et: " + names);
-      return;
-    }
-
-    let removedRooms = 0;
-    let removedCategories = 0;
+    const roles = await guild.roles.fetch();
+    const newcomer = roles.find((role) => role.name.normalize("NFKD").replace(/\p{M}/gu, "")
+      .toLowerCase().replace(/ı/g, "i").replace(/[^a-z0-9]+/g, " ").trim() === "no whitelist");
     const failures: string[] = [];
-    const reason = "Odyssey Star Wars: /kanals Hogwarts şablonu temizliği";
-    for (const room of rooms.values()) {
-      if (!room) continue;
+    const reason = "Odyssey Star Wars: /kanals gezegen kurulumu";
+    let categoriesCreated = 0;
+    let categoriesRenamed = 0;
+    let roomsCreated = 0;
+
+    for (const planet of planets) {
+      const categories = channels.filter((channel) => channel?.type === ChannelType.GuildCategory);
+      let category = categories.find((channel) => channel?.name === planet.name);
       try {
-        await room.delete(reason);
-        removedRooms++;
+        if (!category) {
+          category = categories.find((channel) => channel?.name === planet.legacy);
+          if (category) {
+            await category.setName(planet.name, reason);
+            categoriesRenamed++;
+          } else {
+            category = await guild.channels.create({
+              name: planet.name, type: ChannelType.GuildCategory, reason,
+              permissionOverwrites: newcomer ? [{ id: newcomer.id, deny: [PermissionFlagsBits.ViewChannel] }] : undefined,
+            });
+            categoriesCreated++;
+          }
+        }
       } catch (error) {
-        failures.push(room.name);
-        console.error("[/kanals] Kanal silinemedi:", room.id, error);
-      }
-    }
-    const remaining = await guild.channels.fetch();
-    for (const category of categories.values()) {
-      if (!category || !remaining.has(category.id)) continue;
-      if (remaining.some((channel) => channel?.parentId === category.id)) {
-        failures.push(category.name);
+        failures.push(planet.name);
+        console.error("[/kanals] Kategori kurulamadı:", planet.name, error);
         continue;
       }
-      try {
-        await category.delete(reason);
-        removedCategories++;
-      } catch (error) {
-        failures.push(category.name);
-        console.error("[/kanals] Kategori silinemedi:", category.id, error);
+      if (!category || category.type !== ChannelType.GuildCategory) continue;
+
+      const existing = channels.filter((channel) => channel?.parentId === category.id);
+      const oldOverwrite = newcomer && category.permissionOverwrites.cache.get(newcomer.id);
+      const permissionOverwrites = newcomer ? [
+        ...category.permissionOverwrites.cache.filter((entry) => entry.id !== newcomer.id).values(),
+        {
+          id: newcomer.id,
+          allow: (oldOverwrite ? oldOverwrite.allow.bitfield : 0n) & ~PermissionFlagsBits.ViewChannel,
+          deny: (oldOverwrite ? oldOverwrite.deny.bitfield : 0n) | PermissionFlagsBits.ViewChannel,
+        },
+      ] : undefined;
+      const rooms = [
+        ...[...commonText, planet.text].map(([emoji, name]) => ({ emoji, name, type: ChannelType.GuildText as const })),
+        ...[...commonVoice, planet.voice].map(([emoji, name]) => ({ emoji, name, type: ChannelType.GuildVoice as const })),
+      ];
+      for (const { emoji, name, type } of rooms) {
+        const fullName = type === ChannelType.GuildText ? emoji + "│" + name : emoji + " │ " + name;
+        if (existing.some((channel) => channel?.type === type && channel.name.split("│").pop()?.trim() === name)) continue;
+        try {
+          await guild.channels.create({ name: fullName, type, parent: category.id, permissionOverwrites, reason });
+          roomsCreated++;
+        } catch (error) {
+          failures.push(planet.name + " / " + name);
+          console.error("[/kanals] Oda kurulamadı:", planet.name, name, error);
+        }
       }
     }
-    const details = failures.length ? "\nTamamlanamadı: " + failures.join(", ").slice(0, 1500) : "";
-    await interaction.editReply(removedRooms + " kanal ve " + removedCategories + " kategori silindi." + details);
+    const summary = categoriesCreated + " kategori açıldı, " + categoriesRenamed + " kategori yeniden adlandırıldı ve " + roomsCreated + " oda açıldı.";
+    const details = failures.length ? "\nTamamlanamadı: " + failures.join(", ").slice(0, 1400) : "";
+    await interaction.editReply(summary + details);
   } finally {
     running.delete(guild.id);
   }
