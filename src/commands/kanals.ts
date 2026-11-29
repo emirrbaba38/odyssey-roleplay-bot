@@ -192,8 +192,13 @@ const privateWhitelistCategories = new Set([
 const playerWhitelistCategories = new Set([
   "Odyssey Starwars", "Odyssey Star Wars", "Kurallar", "Bilgilendirme", "Başvuru Odaları", "Başvurular",
   "Whitelist Oyuncular", "Metin Kanalları", "Sesli Kanallar", "Ses Kanalları", "Karakter Gelişimi ve Hikâye",
+  "Alım Odaları", "Genel Odalar", "Sistemler", "İstek & Öneri", "Rol Duyuru",
+  "Karakter Gelişimi", "Karakter Hikâyeleri", "CK Mezarlığı",
 ].map(accessName));
-const publicSupportRooms = /^(?:destek|destek sohbet|destek bekleme(?: [1-9])?|destek odasi(?: [1-9])?)$/;
+const picturedSupportRooms = new Set([
+  "uyarı-sildirme", "yetkili-şikayet", "alınabilecek-hatalar", "destek", "bakılan-destekler",
+  "Destek Sohbet", "Destek Bekleme", "Destek Odası 1", "Destek Odası 2", "Destek Odası 3", "Destek Odası 4",
+].map(accessName));
 const logRoom = /(?:^| )(?:logs?|loglari|logu|loglar)(?: |$)/;
 
 async function restrictWhitelistChannels(guild: Guild, roles: Iterable<Role>): Promise<string> {
@@ -204,6 +209,7 @@ async function restrictWhitelistChannels(guild: Guild, roles: Iterable<Role>): P
     return "WHİTELİST rolünde Yönetici izni açık olduğu için kanallar gizlenemedi.";
   }
   const channels = await guild.channels.fetch();
+  const welcomeId = findStarWarsWelcomeChannel(guild)?.id;
   const planetNames = new Set(planets.flatMap((planet) => [accessName(planet.name), accessName(planet.legacy)]));
   const ordered = [...channels.values()].sort((first, second) =>
     Number(second?.type === ChannelType.GuildCategory) - Number(first?.type === ChannelType.GuildCategory));
@@ -214,10 +220,11 @@ async function restrictWhitelistChannels(guild: Guild, roles: Iterable<Role>): P
     if (!channel || channel.isThread()) continue;
     const name = accessName(channel.name);
     const category = channel.type === ChannelType.GuildCategory ? name : accessName(channel.parent?.name ?? "");
-    const restricted = privateWhitelistCategories.has(category) || logRoom.test(category) || logRoom.test(name);
+    const isWelcome = channel.id === welcomeId;
+    const restricted = !isWelcome && (privateWhitelistCategories.has(category) || logRoom.test(category) || logRoom.test(name));
     const everyone = channel.permissionsFor(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel, false);
-    const isIntendedPlayerRoom = planetNames.has(category) || playerWhitelistCategories.has(category) ||
-      (category === "destek odalari" && (channel.type === ChannelType.GuildCategory || publicSupportRooms.test(name)));
+    const isIntendedPlayerRoom = isWelcome || planetNames.has(category) || playerWhitelistCategories.has(category) ||
+      (category === "destek odalari" && (channel.type === ChannelType.GuildCategory || picturedSupportRooms.has(name)));
     const permitted = !restricted && (everyone || isIntendedPlayerRoom);
     if (!restricted && !permitted) continue;
 
