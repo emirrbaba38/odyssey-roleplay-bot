@@ -1,6 +1,7 @@
 import { REST, Routes, SlashCommandBuilder } from "discord.js";
 import type { Client } from "discord.js";
 import { ayarlaCommand, STAR_WARS_GUILD_NAME } from "./events/auto-role.js";
+import { kkopyaCommand } from "./commands/kkopya.js";
 import { kanalsCommand } from "./commands/kanals.js";
 import { ekleCommand } from "./commands/ekle.js";
 import { voiceTimeCommand } from "./events/voice-time-tracker.js";
@@ -108,7 +109,7 @@ const ALL_COMMANDS = [
 ];
 
 function commandsForGuild(guildName: string | undefined) {
-  return guildName === STAR_WARS_GUILD_NAME ? [...ALL_COMMANDS, ayarlaCommand.toJSON(), kanalsCommand.toJSON()] : ALL_COMMANDS;
+  return guildName === STAR_WARS_GUILD_NAME ? [...ALL_COMMANDS, ayarlaCommand.toJSON(), kanalsCommand.toJSON(), kkopyaCommand.toJSON()] : ALL_COMMANDS;
 }
 
 /** Sadece tek bir sunucuya komutları kaydeder (bota yeni sunucu eklendiğinde kullanılır). */
