@@ -6,25 +6,29 @@ import {
   type ChatInputCommandInteraction,
 } from "discord.js";
 
-const layout = [
-  { name: "Kayıtsız Oyuncular", channels: ["hoş-geldin", "kayıt-bilgi", "kayıt-yardım"] },
-  { name: "Whitelist Oyuncular", channels: ["oyuncu-sohbet", "oyun-bilgileri", "oyuncu-destek"] },
-  { name: "Başvurular", channels: ["başvuru-rehberi", "whitelist-başvuruları", "yetkili-başvuruları", "başvuru-sonuçları"] },
-  { name: "Corellia • Tarafsız Bölge", channels: ["corellia-bilgi", "corellia-rol", "corellia-ticaret"] },
-  { name: "Coruscant • İmparatorluk Gezegeni", channels: ["coruscant-bilgi", "coruscant-rol", "imparatorluk-emirleri"] },
-  { name: "Ilum • Kaynak Gezegeni", channels: ["ilum-bilgi", "ilum-rol", "ilum-kaynak-seferleri"] },
-  { name: "Dantooine • Direniş Karargâhı", channels: ["dantooine-bilgi", "dantooine-rol", "direniş-görevleri"] },
-  { name: "Mustafar • Kaynak Gezegeni", channels: ["mustafar-bilgi", "mustafar-rol", "mustafar-kaynak-seferleri"] },
-  { name: "Kashyyyk • Kaynak Gezegeni", channels: ["kashyyyk-bilgi", "kashyyyk-rol", "kashyyyk-kaynak-seferleri"] },
-  { name: "Duyuru ve Kurallar", channels: ["duyurular", "sunucu-kuralları", "rol-kuralları", "güncellemeler"] },
-  { name: "Yetkili ve Yönetim", channels: ["yetkili-sohbet", "yönetim-notları", "yetkili-görevleri"], private: true },
-  { name: "Karakter Gelişimi ve Hikâye", channels: ["karakter-tanıtımları", "karakter-gelişimi", "karakter-hikâyeleri", "rol-günlükleri"] },
-  { name: "Log Odaları", channels: ["kayıt-log", "moderasyon-log", "mesaj-log", "giriş-çıkış-log"], private: true },
+const layout: readonly {
+  name: string;
+  channels: readonly (readonly [emoji: string, name: string])[];
+  private?: boolean;
+}[] = [
+  { name: "Kayıtsız Oyuncular", channels: [["👋", "hoş-geldin"], ["📋", "kayıt-bilgi"], ["🛟", "kayıt-yardım"]] },
+  { name: "Whitelist Oyuncular", channels: [["💬", "oyuncu-sohbet"], ["🎮", "oyun-bilgileri"], ["🛠️", "oyuncu-destek"]] },
+  { name: "Başvurular", channels: [["📌", "başvuru-rehberi"], ["🪪", "whitelist-başvuruları"], ["🛡️", "yetkili-başvuruları"], ["📬", "başvuru-sonuçları"]] },
+  { name: "Corellia • Tarafsız Bölge", channels: [["🪐", "corellia-bilgi"], ["🚀", "corellia-rol"], ["💱", "corellia-ticaret"]] },
+  { name: "Coruscant • İmparatorluk Gezegeni", channels: [["🏙️", "coruscant-bilgi"], ["🛰️", "coruscant-rol"], ["⚔️", "imparatorluk-emirleri"]] },
+  { name: "Ilum • Kaynak Gezegeni", channels: [["❄️", "ilum-bilgi"], ["🌌", "ilum-rol"], ["💎", "ilum-kaynak-seferleri"]] },
+  { name: "Dantooine • Direniş Karargâhı", channels: [["🌾", "dantooine-bilgi"], ["🚀", "dantooine-rol"], ["🎯", "direniş-görevleri"]] },
+  { name: "Mustafar • Kaynak Gezegeni", channels: [["🌋", "mustafar-bilgi"], ["🚀", "mustafar-rol"], ["⛏️", "mustafar-kaynak-seferleri"]] },
+  { name: "Kashyyyk • Kaynak Gezegeni", channels: [["🌿", "kashyyyk-bilgi"], ["🚀", "kashyyyk-rol"], ["🪵", "kashyyyk-kaynak-seferleri"]] },
+  { name: "Duyuru ve Kurallar", channels: [["📢", "duyurular"], ["📜", "sunucu-kuralları"], ["⚖️", "rol-kuralları"], ["🆕", "güncellemeler"]] },
+  { name: "Yetkili ve Yönetim", channels: [["🛡️", "yetkili-sohbet"], ["🗒️", "yönetim-notları"], ["📌", "yetkili-görevleri"]], private: true },
+  { name: "Karakter Gelişimi ve Hikâye", channels: [["👤", "karakter-tanıtımları"], ["📈", "karakter-gelişimi"], ["📖", "karakter-hikâyeleri"], ["📝", "rol-günlükleri"]] },
+  { name: "Log Odaları", channels: [["🪪", "kayıt-log"], ["🛡️", "moderasyon-log"], ["💬", "mesaj-log"], ["🚪", "giriş-çıkış-log"]], private: true },
 ];
 
 export const ekleCommand = new SlashCommandBuilder()
   .setName("ekle")
-  .setDescription("Star Wars RP kategorilerini ve metin kanallarını oluşturur")
+  .setDescription("Star Wars RP kanallarını kurar ve mevcut adlarına emoji ekler")
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels);
 
 const guildsInProgress = new Set<string>();
@@ -53,6 +57,7 @@ export async function handleEkleCommand(interaction: ChatInputCommandInteraction
     const existing = await guild.channels.fetch();
     let categoriesCreated = 0;
     let channelsCreated = 0;
+    let channelsRenamed = 0;
     const failed: string[] = [];
     const reason = "Star Wars RP kanal kurulumu: /ekle";
 
@@ -78,26 +83,33 @@ export async function handleEkleCommand(interaction: ChatInputCommandInteraction
       }
 
       const categoryId = category.id;
-      for (const name of section.channels) {
-        const exists = existing.some((channel) =>
-          channel?.type === ChannelType.GuildText && channel.parentId === categoryId && channel.name === name
-        );
-        if (exists) continue;
+      const textChannels = existing.filter((channel) =>
+        channel?.type === ChannelType.GuildText && channel.parentId === categoryId
+      );
+      for (const [emoji, name] of section.channels) {
+        const decoratedName = `${emoji}│${name}`;
+        if (textChannels.some((channel) => channel?.name === decoratedName)) continue;
 
+        const originalChannel = textChannels.find((channel) => channel?.name === name);
         try {
-          await guild.channels.create({ name, type: ChannelType.GuildText, parent: categoryId, reason });
-          channelsCreated++;
+          if (originalChannel) {
+            await originalChannel.setName(decoratedName, reason);
+            channelsRenamed++;
+          } else {
+            await guild.channels.create({ name: decoratedName, type: ChannelType.GuildText, parent: categoryId, reason });
+            channelsCreated++;
+          }
         } catch (error) {
-          console.error("[/ekle] Kanal oluşturulamadı:", section.name, name, error);
+          console.error("[/ekle] Kanal güncellenemedi:", section.name, name, error);
           failed.push("#" + name);
         }
       }
     }
 
-    const summary = categoriesCreated || channelsCreated
-      ? categoriesCreated + " kategori ve " + channelsCreated + " metin kanalı oluşturuldu."
-      : "Yeni kategori veya kanal oluşturulmadı.";
-    const failureNote = failed.length ? "\nOluşturulamadı: " + failed.join(", ") : "";
+    const summary = categoriesCreated || channelsCreated || channelsRenamed
+      ? `${categoriesCreated} kategori ve ${channelsCreated} kanal oluşturuldu. ${channelsRenamed} kanala emoji eklendi.`
+      : "Kanal düzeni güncel. Değişiklik yapılmadı.";
+    const failureNote = failed.length ? "\nTamamlanamadı: " + failed.join(", ") : "";
     await interaction.editReply(summary + failureNote);
   } finally {
     guildsInProgress.delete(guild.id);
