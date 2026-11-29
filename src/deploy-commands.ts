@@ -1,5 +1,6 @@
 import { REST, Routes, SlashCommandBuilder } from "discord.js";
 import type { Client } from "discord.js";
+import { ekleCommand } from "./commands/ekle.js";
 import { voiceTimeCommand } from "./events/voice-time-tracker.js";
 
 // Yeni komutlar buraya eklenecek (SlashCommandBuilder ile tanımlanıp, altta
@@ -101,6 +102,7 @@ const ALL_COMMANDS = [
   silCommand.toJSON(),
   cekilisCommand.toJSON(),
   kaktifCommand.toJSON(),
+  ekleCommand.toJSON(),
 ];
 
 /** Sadece tek bir sunucuya komutları kaydeder (bota yeni sunucu eklendiğinde kullanılır). */
