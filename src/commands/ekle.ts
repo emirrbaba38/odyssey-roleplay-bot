@@ -62,7 +62,7 @@ export async function handleEkleCommand(interaction: ChatInputCommandInteraction
     const reason = "Star Wars RP kanal kurulumu: /ekle";
 
     for (const section of layout) {
-      let category = existing.find((channel) => channel?.type === ChannelType.GuildCategory && channel.name === section.name);
+      let category = existing.find((channel) => channel?.type === ChannelType.GuildCategory && (channel.name === section.name || channel.name === section.name.split(" • ", 1)[0]));
       if (!category) {
         try {
           category = await guild.channels.create({
