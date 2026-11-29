@@ -3,6 +3,18 @@ import {
   type ChatInputCommandInteraction,
 } from "discord.js";
 import { STAR_WARS_GUILD_NAME } from "../events/auto-role.js";
+import { findStarWarsWelcomeChannel } from "../events/invite-tracker.js";
+
+const applicationEmojis = new Map(Object.entries({
+  "başvuru-sonuç": "📬",
+  "yetkili-başvuru": "🛡️",
+  "kashyyyk-başvuru": "🌳",
+  "corellia-başvuru": "🪐",
+  "coruscant-başvuru": "🏙️",
+  "ilum-başvuru": "❄️",
+  "dantooine-başvuru": "🌾",
+  "mustafar-başvuru": "🌋"
+}));
 
 const planets = [
   { name: "Corellia", legacy: "Corellia • Tarafsız Bölge", text: ["💱", "corellia-ticaret"], voice: ["🛬", "Koronet Uzay Limanı"] },
@@ -18,7 +30,7 @@ const running = new Set<string>();
 
 export const kanalsCommand = new SlashCommandBuilder()
   .setName("kanals")
-  .setDescription("Altı Star Wars gezegenini ve emojili metin ve ses odalarını kurar")
+  .setDescription("Gezegenleri kurar ve başvuru kanallarına emoji ekler")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
 export async function handleKanalsCommand(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -101,9 +113,29 @@ export async function handleKanalsCommand(interaction: ChatInputCommandInteracti
         }
       }
     }
+    let applicationsRenamed = 0;
+    for (const channel of channels.values()) {
+      if (channel?.type !== ChannelType.GuildText ||
+          channel.parent?.name.trim().toLocaleLowerCase("tr-TR") !== "başvuru odaları") continue;
+      const name = channel.name.toLocaleLowerCase("tr-TR").replace(/^[^\p{L}\p{N}]+/u, "");
+      const emoji = applicationEmojis.get(name);
+      if (!emoji) continue;
+      const decoratedName = emoji + "│" + name;
+      if (channel.name === decoratedName) continue;
+      try {
+        await channel.setName(decoratedName, reason);
+        applicationsRenamed++;
+      } catch (error) {
+        failures.push(channel.name);
+        console.error("[/kanals] Başvuru kanalı güncellenemedi:", channel.id, error);
+      }
+    }
+    const welcome = findStarWarsWelcomeChannel(guild);
+    const extra = "\n" + applicationsRenamed + " başvuru kanalına emoji eklendi.\n" +
+      (welcome ? "GIF’li giriş ve çıkış panelleri: " + welcome : "Kayıt Odaları altında hoşgeldin kanalı bulunamadı.");
     const summary = categoriesCreated + " kategori açıldı, " + categoriesRenamed + " kategori yeniden adlandırıldı ve " + roomsCreated + " oda açıldı.";
     const details = failures.length ? "\nTamamlanamadı: " + failures.join(", ").slice(0, 1400) : "";
-    await interaction.editReply(summary + details);
+    await interaction.editReply(summary + extra + details);
   } finally {
     running.delete(guild.id);
   }
