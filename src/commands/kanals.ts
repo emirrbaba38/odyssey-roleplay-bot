@@ -1,6 +1,6 @@
 import {
   ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder,
-  type ChatInputCommandInteraction, type Role,
+  type ChatInputCommandInteraction, type Role, type Guild,
 } from "discord.js";
 import { applyStarWarsNewcomerAccess, STAR_WARS_GUILD_NAME } from "../events/auto-role.js";
 import { findStarWarsWelcomeChannel } from "../events/invite-tracker.js";
@@ -181,6 +181,43 @@ async function removeLegacyRoles(roles: Iterable<Role>, reason: string): Promise
   return removed + " eski rol silindi." + (failures.length ? " Silinemeyen roller: " + failures.join(", ").slice(0, 320) : "");
 }
 
+const restrictedWhitelistCategories = new Set([
+  "yetkili", "yetkili odaları", "yetkili kanalları",
+  "yönetim", "yönetim odaları", "yönetim kanalları", "yetkili ve yönetim",
+  "log", "log odaları", "log kanalları", "kayıt odaları", "kayıtsız oyuncular",
+].map(normalizeRoleName));
+
+async function restrictWhitelistChannels(guild: Guild, roles: Iterable<Role>): Promise<string> {
+  const matches = [...roles].filter((role) => normalizeRoleName(role.name) === "whitelist");
+  if (matches.length !== 1) return "WHİTELİST izinleri uygulanamadı. Bir tane WHİTELİST rolü bulunmalı.";
+  const [role] = matches;
+  if (role.permissions.has(PermissionFlagsBits.Administrator)) {
+    return "WHİTELİST rolünde Yönetici izni açık olduğu için kanallar gizlenemedi.";
+  }
+  const channels = await guild.channels.fetch();
+  const categories = channels.filter((channel) => channel?.type === ChannelType.GuildCategory &&
+    restrictedWhitelistCategories.has(normalizeRoleName(channel.name)));
+  if (!categories.size) return "WHİTELİST için hedef kategoriler bulunamadı.";
+
+  const restricted = channels.filter((channel) => channel && !channel.isThread() &&
+    channel.parentId !== null && categories.has(channel.parentId));
+  let failures = 0;
+  for (const channel of [...categories.values(), ...restricted.values()]) {
+    if (!channel || channel.isThread()) continue;
+    try {
+      if (!channel.permissionOverwrites.cache.get(role.id)?.deny.has(PermissionFlagsBits.ViewChannel, false)) {
+        await channel.permissionOverwrites.edit(role, { ViewChannel: false }, { reason: "/kanals WHİTELİST kanal görünürlüğü" });
+      }
+    } catch (error) {
+      failures++;
+      console.error("[/kanals] WHİTELİST izni uygulanamadı:", channel.id, error);
+    }
+  }
+  return failures
+    ? "WHİTELİST izinleri " + failures + " odada uygulanamadı. Bot izinlerini kontrol et."
+    : "WHİTELİST için " + categories.size + " kategori ve " + restricted.size + " oda gizlendi.";
+}
+
 const planets = [
   { name: "Corellia", legacy: "Corellia • Tarafsız Bölge", text: ["💱", "corellia-ticaret"], voice: ["🛬", "Koronet Uzay Limanı"] },
   { name: "Coruscant", legacy: "Coruscant • İmparatorluk Gezegeni", text: ["📡", "imparatorluk-emirleri"], voice: ["🏙️", "İmparatorluk Komuta Odası"] },
@@ -305,7 +342,11 @@ export async function handleKanalsCommand(interaction: ChatInputCommandInteracti
       return "NO-WHİTELİST izinleri uygulanamadı.";
     });
     const roleCleanup = await removeLegacyRoles(roles.values(), "Odyssey Star Wars: /kanals eski rol temizliği");
-    await interaction.editReply(summary + extra + "\n" + newcomerAccess + "\n" + roleCleanup + details.slice(0, 450));
+    const whitelistAccess = await restrictWhitelistChannels(guild, roles.values()).catch((error) => {
+      console.error("[/kanals] WHİTELİST izinleri uygulanamadı:", error);
+      return "WHİTELİST izinleri uygulanamadı.";
+    });
+    await interaction.editReply(summary + extra + "\n" + newcomerAccess + "\n" + whitelistAccess + "\n" + roleCleanup + details.slice(0, 300));
   } finally {
     running.delete(guild.id);
   }
