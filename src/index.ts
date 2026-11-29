@@ -31,6 +31,7 @@ import { handleKayitCommand } from "./commands/kayit.js";
 import { handleKaktifCommand } from "./commands/kaktif.js";
 import { handleAnalizCommand } from "./commands/analiz.js";
 import { handleHikayeAnalizCommand } from "./commands/hikayeanaliz.js";
+import { handleEkleCommand } from "./commands/ekle.js";
 import { handleSilCommand } from "./commands/sil.js";
 import { registerRolOnayReview } from "./events/rol-onay-review.js";
 import {
@@ -121,6 +122,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await handleSilCommand(interaction);
       } else if (interaction.commandName === "çekiliş") {
         await handleCekilisCommand(interaction);
+      } else if (interaction.commandName === "ekle") {
+        await handleEkleCommand(interaction);
       } else if (interaction.commandName === "kaktif") {
         await handleKaktifCommand(interaction);
       }
